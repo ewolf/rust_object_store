@@ -39,7 +39,7 @@ use std::sync::{Mutex, OnceLock, Arc};
 
 init_objects!();
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Ref {
     pub id: u64,
 }
@@ -281,9 +281,9 @@ impl ObjectStore {
     }
 
     pub fn fetch_rs<T: ObjType>(&self, record_store:&mut RecordStore, id: u64) -> Result<Box<Obj<T>>, RecordStoreError> {
-println!("fetch id {} from store {}", id, self.base_dir);
+//eprintln!("fetch id {} from store {}", id, self.base_dir);
         let bytes = record_store.fetch( id as usize )?.unwrap();
-println!("fetch id {} got {} bytes in store {}", id, bytes.to_vec().len(), self.base_dir);
+//eprintln!("fetch id {} got {} bytes in store {}", id, bytes.to_vec().len(), self.base_dir);
         let wrapper: SaveWrapper = bincode::deserialize(&bytes)?;
         if wrapper.name != T::name() {
             return Err(RecordStoreError::ObjectStore(format!("Error, expected '{}' and fetched '{}", T::name(), wrapper.name).to_string()));

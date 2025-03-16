@@ -9,22 +9,22 @@ use recordstore_macros::*;
 
 init_objects!();
 
-#[derive(Serialize, Deserialize, Getters, Debug)]
+#[derive(Serialize, Deserialize, Getters, Debug, Clone)]
 pub struct RefVec {
     pub vec: Vec<Ref>,
 }
 
-#[derive(Serialize, Deserialize, Getters, Debug)]
+#[derive(Serialize, Deserialize, Getters, Debug, Clone)]
 struct U32Vec {
     vec: Vec<u32>,
 }
 
-#[derive(Serialize, Deserialize, Getters, Debug)]
+#[derive(Serialize, Deserialize, Getters, Debug, Clone)]
 struct U32HashMap {
     hash: HashMap<u32,u32>,
 }
 
-#[derive(Serialize, Deserialize, Getters, Debug)]
+#[derive(Serialize, Deserialize, Getters, Debug, Clone)]
 struct U32F32HashMap {
     hash: HashMap<u32,f32>,
 }

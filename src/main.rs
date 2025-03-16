@@ -364,10 +364,10 @@ fn find_coincs(exem_os: &ObjectStore,
     let coincs = {
         let mut coinc_vec = Vec::new();
         for cue_idx in start_cue_idx..end_cue_idx {
-            let mut map = coinc_os.new_obj( U32HashMap { hash: HashMap::new() } )?;
+            let map = coinc_os.new_obj( U32HashMap { hash: HashMap::new() } )?;
             coinc_vec.insert( cue_idx as usize, map.make_ref() );
         }
-        let mut coin = coinc_os.new_obj( RefVec { vec: coinc_vec } )?;
+        let coin = coinc_os.new_obj( RefVec { vec: coinc_vec } )?;
 
         // add the coincs to the root, save the root
         coinc_root.put("coincs", coin.make_ref_opt() );
@@ -540,14 +540,13 @@ fn find_coincs(exem_os: &ObjectStore,
                     let mut idx_coincs = coinc_os.fetch::<U32HashMap>(
                         coincs.get_vec().get( a_cue_idx ).unwrap().id
                     ).unwrap();
-                    let mut hash = idx_coincs.getmut_hash();
+                    let hash = idx_coincs.getmut_hash();
                     for (b_cue_idx, count) in delta_map {
                         *(hash.entry(*b_cue_idx).or_insert(0)) += count;
                     }
                     let _ = coinc_os.save_obj( &mut idx_coincs );
                 }
             }
-
             eprintln!("received '{cue_idx_start_range}'");
         }
 
@@ -607,8 +606,6 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
          }
     }
 
-
-
     let coincs = {
         let coinc_root = coinc_os.fetch_root();
         if let Some(ObjTypeOption::Ref(coincs_ref)) = coinc_root.get("coincs") {
@@ -627,18 +624,18 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
             let exem = exem_os.fetch::<Exems>( exems_ref.id )?;
             exem
         } else {
-            panic!( "no coincs found" );
+            panic!( "no exems found" );
         }
     };
 
-    let freqs = exem_os.fetch::<U32Vec>( exems.get_glo_exem_freq_ref().id )?;
-    let avg = freqs.get_vec().into_iter().map(|x| *x as f64).collect::<Vec<_>>().mean();
+    let freqs = Arc::new(exem_os.fetch::<U32Vec>( exems.get_glo_exem_freq_ref().id )?);
+    let freq_vec = freqs.get_vec();
+    let avg = freq_vec.into_iter().map(|x| *x as f64).collect::<Vec<_>>().mean();
     let min_freq = avg as f64 / 2.0;
-
 
     // fill this up with empty u32hashmap objects and save it, then update
     //    u32hashmap objects when calculating
-    let affinities = {
+    let affins = {
         let mut aff = affin_os.new_obj( RefVec { vec: Vec::new() } )?;
         for cue_idx in 0..end_cue_idx {
             let mut map = affin_os.new_obj( U32F32HashMap { hash: HashMap::new() } )?;
@@ -651,42 +648,75 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
         aff
     };
 
+    let mut handles = Vec::new();
+
+    let (tx, rx) = mpsc::channel::<(_,_)>();
+    
     // do the affinity calculations here
     for local_a_idx in 0 .. end_cue_idx {
         let a_coincs_ref = coincs.get_vec().get( local_a_idx ).unwrap();
-        let a_coincs = *coinc_os.fetch::<U32HashMap>(a_coincs_ref.id)?;
-        let a_coincs_hash = a_coincs.get_hash();
-        if a_coincs_hash.len() > 0 {
-            
-            let rates = {
-                let mut r: HashMap<u32,f64> = HashMap::new();
-                for local_b_idx in a_coincs_hash.keys() {
-                    if let Some(count) = a_coincs_hash.get(local_b_idx) {
-                        if *count > 0 {
-                            r.insert( *local_b_idx, if *count as f64 > min_freq { *count as f64 } else { min_freq } );
+        let a_coincs = coinc_os.fetch::<U32HashMap>(a_coincs_ref.id)?;
+        if a_coincs.get_hash().len() > 0 {
+
+            let tx_clone = tx.clone();
+            let freqs_clone = Arc::clone(&freqs);
+
+            let handle = thread::spawn( move || {
+                let a_coincs_hash = a_coincs.get_hash();
+
+                let rates = {
+                    let mut r: HashMap<u32,f64> = HashMap::new();
+                    for local_b_idx in a_coincs_hash.keys() {
+                        if let Some(count) = a_coincs_hash.get(local_b_idx) {
+                            if *count > 0 {
+                                r.insert( *local_b_idx, if *count as f64 > min_freq { *count as f64 } else { min_freq } );
+                            }
                         }
                     }
+                    r
+                };
+
+                let scores = calculate_rate_scores( &rates, &freqs_clone.get_vec(), 3.0 );
+
+                if scores.len() > 0 {
+                    let result = (local_a_idx,scores);
+                    let _ = tx_clone.send(result).unwrap();
+                    
                 }
-                r
-            };
+            }); //spawn
+            handles.push(handle);
+        }
+    }
 
-            let scores = calculate_rate_scores( &rates, &freqs.get_vec(), 3.0 );
+    // join the threads
+    for handle in handles {
+        handle.join().unwrap();
+    }
 
-            if scores.len() > 0 {
-                // transfer the data from scores to the affinites u32f32hashmap
-                let mut target = affin_os.fetch::<U32F32HashMap>(affinities.get_vec().get( local_a_idx ).unwrap().id)?;
+    // can now collect the results
+    // transfer the data from scores to the affinites u32f32hashmap
+    for received in rx {
+        let (local_a_idx, scores): (_, HashMap<u32,f32>) = received;
+
+        match affin_os.fetch::<U32F32HashMap>(affins.get_vec().get( local_a_idx ).unwrap().id) {
+            Ok(mut target) => {
                 let target_hash = target.getmut_hash();
                 for key in scores.keys() {
                     target_hash.insert( *key, *scores.get(key).unwrap() );
                 }
+                let _ = affin_os.save_obj( &mut target );
+            },
+            _ => {
+                // skip doing anything
             }
         }
     }
+    
 
     affin_root.put("has_affinities", ObjTypeOption::Bool(true));
     let _ = affin_os.save_obj( &mut affin_root );
 
-    Ok(affinities)
+    Ok( affins )
 }
 
 fn main() {
@@ -725,7 +755,7 @@ fn main() {
 
     find_coincs( &exem_os, &coinc_os, &conf ).expect("could not coincs");
 
-//    calculate_cue_affinities( &exem_os, &coinc_os, &affin_os, &conf ).expect("could not affin");
+    calculate_cue_affinities( &exem_os, &coinc_os, &affin_os, &conf ).expect("could not affin");
     println!("HI yo");
 
 }
