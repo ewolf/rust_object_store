@@ -584,10 +584,11 @@ fn calculate_rate_scores(rates: &HashMap<u32,f64>,
     scores
 }
 
+
 fn calculate_cue_affinities(exem_os: &ObjectStore,
                             coinc_os: &ObjectStore,
                             affin_os: &ObjectStore,
-                            _config: &Config
+                            config: &Config
                            )
                             -> Result<Box<Obj<RefVec>>,RecordStoreError>
 {
@@ -648,6 +649,11 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
         aff
     };
 
+    let exems = load_exems("./source_data/all_articles.txt", &exem_os, &config).expect("got exems");
+
+    let cuestore = exem_os.fetch::<CueStore>( exems.get_cuestore_ref().id )?;
+    let cues = Arc::new(cuestore.get_cues().clone());
+    
     let mut handles = Vec::new();
 
     let (tx, rx) = mpsc::channel::<(_,_)>();
@@ -660,6 +666,8 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
 
             let tx_clone = tx.clone();
             let freqs_clone = Arc::clone(&freqs);
+
+            let cues_clone = Arc::clone(&cues);
 
             let handle = thread::spawn( move || {
                 let a_coincs_hash = a_coincs.get_hash();
@@ -679,6 +687,18 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
                 let scores = calculate_rate_scores( &rates, &freqs_clone.get_vec(), 3.0 );
 
                 if scores.len() > 0 {
+
+                    let a_cue = cues_clone.get( local_a_idx ).expect("ASTRING");
+                    let mut keys: Vec<_> = scores.keys().collect();
+                    keys.sort_by_key(|k| cues_clone.get(**k as usize) );
+                    let csv = keys
+                        .iter()
+                        .map(|k| cues_clone.get(**k as usize).expect("STRINGY"))
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    println!("{}: {}", a_cue, csv);
+
                     let result = (local_a_idx,scores);
                     let _ = tx_clone.send(result).unwrap();
                     
