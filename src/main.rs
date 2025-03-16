@@ -3,8 +3,7 @@ use recordstore_macros::*;
 use yote_recordstore_rust::silo::RecordStoreError;
 
 use yote_recordstore_rust::object_store::Ref;
-use yote_recordstore_rust::RefVec;
-use yote_recordstore_rust::RefVecExt;
+use yote_recordstore_rust::*;
 
 use regex::Regex;
 
