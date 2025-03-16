@@ -212,7 +212,8 @@ impl ObjectStore {
         self.new_obj_rs( &mut record_store, data_obj)
     }
 
-    pub fn new_obj_rs<T: ObjType>(& self, record_store: &mut RecordStore, data_obj: T) -> Result<Box<Obj<T>>,RecordStoreError> {
+    pub fn new_obj_rs<T: ObjType>(& self, record_store: &mut RecordStore, data_obj: T) 
+                                  -> Result<Box<Obj<T>>,RecordStoreError> {
         if record_store.current_count() == 0 {
             return Err( RecordStoreError::ObjectStore("new_obj may not be called before root is created".to_string()) );
         }
@@ -220,9 +221,12 @@ impl ObjectStore {
         let mut new_obj = Obj::<T>::new(data_obj, self);
         new_obj.id = new_id as u64;
 
-        //  register it here or whatnot
+        self.save_obj_rs( record_store, &mut new_obj );
 
-        Ok(Box::new(new_obj))
+        //  register it here or whatnot
+        let mut wrapped = Box::new(new_obj);
+
+        Ok(wrapped)
     }
 
     ///
@@ -244,7 +248,8 @@ impl ObjectStore {
         Ok(())
     }
 
-    pub fn save_obj_rs<T: ObjType>(&self, record_store:&mut RecordStore, obj: &mut Obj<T>) -> Result<(),RecordStoreError> {
+    pub fn save_obj_rs<T: ObjType>(&self, record_store:&mut RecordStore, obj: &mut Obj<T>)
+                                   -> Result<(),RecordStoreError> {
         if obj.dirty {
             let serialized_bytes = obj.to_bytes();
             let wrapper = SaveWrapper {
@@ -252,7 +257,7 @@ impl ObjectStore {
                 bytes: &serialized_bytes,
             };
             let serialized_bytes = bincode::serialize(&wrapper).unwrap();
-            eprintln!( "SAVE ID {}, Got bytes {}", obj.id, serialized_bytes.to_vec().len() );
+            eprintln!( "SAVE ID {}, Got bytes {} in store {}", obj.id, serialized_bytes.to_vec().len(), self.base_dir );
             record_store.stow( obj.id as usize, &serialized_bytes )?;
             obj.dirty = false;
 //        } else {
@@ -278,8 +283,9 @@ impl ObjectStore {
     }
 
     pub fn fetch_rs<T: ObjType>(&self, record_store:&mut RecordStore, id: u64) -> Result<Box<Obj<T>>, RecordStoreError> {
+println!("fetch id {} from store {}", id, self.base_dir);
         let bytes = record_store.fetch( id as usize )?.unwrap();
-println!("fetch {} got {} bytes", id, bytes.to_vec().len());
+println!("fetch id {} got {} bytes in store {}", id, bytes.to_vec().len(), self.base_dir);
         let wrapper: SaveWrapper = bincode::deserialize(&bytes)?;
         if wrapper.name != T::name() {
             return Err(RecordStoreError::ObjectStore(format!("Error, expected '{}' and fetched '{}", T::name(), wrapper.name).to_string()));
@@ -353,63 +359,6 @@ println!("fetch {} got {} bytes", id, bytes.to_vec().len());
 */
 }
 
-
-//---------------------------------------------------------------------------------
-//---------------------------------------------------------------------------------
-//---------------------------------------------------------------------------------
-//---------------------------------------------------------------------------------
-/*
-
-#[derive(Serialize, Deserialize, Debug)]
-pub struct VecObjType<T> {
-    vec: Vec<T>,
-}
-impl VecObjType {
-    pub fn new() -> Self {
-        VecObjType {
-            vec: Vec::new()
-        }
-    }
-}
-pub trait VecObjTypeExt {
-    fn get(&self, key: usize) -> Option<&ObjTypeOption>;
-    fn len(&self) -> usize;
-    fn push(&mut self, val: ObjTypeOption);
-    fn insert(&mut self, key: usize, val: ObjTypeOption);
-}
-
-impl VecObjTypeExt for Obj<VecObjType> {
-    fn get(&self, key: usize) -> Option<&ObjTypeOption> {
-        self.data.vec.get(key)
-    }
-    fn push(&mut self, val: ObjTypeOption) {
-        self.dirty = true;
-        self.data.vec.push(val);
-    }
-    fn len(&self) -> usize {
-        self.data.vec.len()
-    }
-    fn insert(&mut self, key: usize, val: ObjTypeOption) {
-        self.dirty = true;
-        self.data.vec.insert(key, val);
-    }
-}
-impl ObjType for VecObjType {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-    fn to_bytes(&self) -> Vec<u8> {
-        bincode::serialize(self).expect("Failed to Serialize")
-    }
-
-    fn name() -> String { "VecObjType".to_string() }
-
-    fn create_from_bytes(bytes: &[u8]) -> Box<Self> {
-        let deserialized: Self = bincode::deserialize(bytes).expect("Failed to deserialize");
-        Box::new(deserialized)
-    }
-}
-*/
 
 //---------------------------------------------------------------------------------
 //---------------------------------------------------------------------------------
