@@ -362,17 +362,21 @@ fn find_coincs(exem_os: &ObjectStore,
     // fill this up with empty u32hashmap objects and save it, then update
     //    u32hashmap objects when calculating
     let coincs = {
-        let mut coin = coinc_os.new_obj( RefVec { vec: Vec::new() } )?;
+        let mut coinc_vec = Vec::new();
         for cue_idx in start_cue_idx..end_cue_idx {
             let mut map = coinc_os.new_obj( U32HashMap { hash: HashMap::new() } )?;
-            coin.getmut_vec().insert( cue_idx as usize, map.make_ref() );
-            let _ = coinc_os.save_obj( &mut map );
+            coinc_vec.insert( cue_idx as usize, map.make_ref() );
         }
+        let mut coin = coinc_os.new_obj( RefVec { vec: coinc_vec } )?;
+
+        // add the coincs to the root, save the root
         coinc_root.put("coincs", coin.make_ref_opt() );
         let _ = coinc_os.save_obj( &mut coinc_root );
-        let _ = coinc_os.save_obj( &mut coin );
+
         coin
     };
+
+    eprintln!("building coincs with {} exems", exem_count);
 
     let cue_chunks = chunk_cues_by_freq( loc_tot_freq.get_vec(), start_cue_idx, end_cue_idx );
 
@@ -468,7 +472,7 @@ fn find_coincs(exem_os: &ObjectStore,
                                 if (end + window_range) >= exem_seq_size {
                                     end = exem_seq_size;
                                 } else {
-                                    end +=window_range;
+                                    end += window_range;
                                 }
                             } else {
                                 start = idx_in_seq as u32;
@@ -536,8 +540,9 @@ fn find_coincs(exem_os: &ObjectStore,
                     let mut idx_coincs = coinc_os.fetch::<U32HashMap>(
                         coincs.get_vec().get( a_cue_idx ).unwrap().id
                     ).unwrap();
+                    let mut hash = idx_coincs.getmut_hash();
                     for (b_cue_idx, count) in delta_map {
-                        *idx_coincs.getmut_hash().entry(*b_cue_idx).or_insert(0) += count;
+                        *(hash.entry(*b_cue_idx).or_insert(0)) += count;
                     }
                     let _ = coinc_os.save_obj( &mut idx_coincs );
                 }
@@ -590,7 +595,7 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
     let mut affin_root = affin_os.fetch_root();
 
     if let Some(ObjTypeOption::Bool(_)) = affin_root.get("has_affinities") {
-        match affin_root.get("affins").unwrap() {
+        match affin_root.get("affinities").unwrap() {
             ObjTypeOption::Ref(affin_ref) => {
                 let affins = affin_os.fetch::<RefVec>( affin_ref.id )?;
                 eprintln!("Found {} affins at id {}", affins.get_vec().len(), affin_ref.id );
@@ -678,7 +683,6 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
         }
     }
 
-    affin_root.put("affinities", ObjTypeOption::Bool(true));
     affin_root.put("has_affinities", ObjTypeOption::Bool(true));
     let _ = affin_os.save_obj( &mut affin_root );
 
@@ -688,7 +692,8 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
 fn main() {
 
     let conf = Config {
-        max_exems: 1_000,
+//        max_exems: 1_000,
+        max_exems: 20,
         exem_chunk_size: 100_000,
         window_range: 7,
 
@@ -720,7 +725,7 @@ fn main() {
 
     find_coincs( &exem_os, &coinc_os, &conf ).expect("could not coincs");
 
-    calculate_cue_affinities( &exem_os, &coinc_os, &affin_os, &conf ).expect("could not affin");
-    println!("HI");
+//    calculate_cue_affinities( &exem_os, &coinc_os, &affin_os, &conf ).expect("could not affin");
+    println!("HI yo");
 
 }

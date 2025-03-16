@@ -219,14 +219,12 @@ impl ObjectStore {
         }
         let new_id = record_store.next_id()?;
         let mut new_obj = Obj::<T>::new(data_obj, self);
+        new_obj.dirty = true;
         new_obj.id = new_id as u64;
 
-        self.save_obj_rs( record_store, &mut new_obj );
+        let _ = self.save_obj_rs( record_store, &mut new_obj );
 
-        //  register it here or whatnot
-        let mut wrapped = Box::new(new_obj);
-
-        Ok(wrapped)
+        Ok(Box::new(new_obj))
     }
 
     ///
@@ -251,13 +249,13 @@ impl ObjectStore {
     pub fn save_obj_rs<T: ObjType>(&self, record_store:&mut RecordStore, obj: &mut Obj<T>)
                                    -> Result<(),RecordStoreError> {
         if obj.dirty {
+//            eprintln!( "save obj id {} (dirty {}) for rs {}", obj.id, obj.dirty, self.base_dir );
             let serialized_bytes = obj.to_bytes();
             let wrapper = SaveWrapper {
                 name: &T::name(),
                 bytes: &serialized_bytes,
             };
             let serialized_bytes = bincode::serialize(&wrapper).unwrap();
-            eprintln!( "SAVE ID {}, Got bytes {} in store {}", obj.id, serialized_bytes.to_vec().len(), self.base_dir );
             record_store.stow( obj.id as usize, &serialized_bytes )?;
             obj.dirty = false;
 //        } else {
