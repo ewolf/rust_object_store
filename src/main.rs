@@ -582,8 +582,8 @@ fn calculate_rate_scores(rates: &HashMap<u32,f64>,
 
 fn calculate_cue_affinities(exem_os: &ObjectStore,
                             coinc_os: &ObjectStore,
-                            affin_os: &ObjectStore
-                           // ,config: &Config
+                            affin_os: &ObjectStore,
+                            _config: &Config
                            )
                             -> Result<Box<Obj<RefVec>>,RecordStoreError>
 {
@@ -670,7 +670,7 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
             if scores.len() > 0 {
                 // transfer the data from scores to the affinites u32f32hashmap
                 let mut target = affin_os.fetch::<U32F32HashMap>(affinities.get_vec().get( local_a_idx ).unwrap().id)?;
-                let mut target_hash = target.getmut_hash();
+                let target_hash = target.getmut_hash();
                 for key in scores.keys() {
                     target_hash.insert( *key, *scores.get(key).unwrap() );
                 }
@@ -717,12 +717,10 @@ fn main() {
     let seq_exems = exem_os.fetch::<RefVec>( exems.get_glo_seq_exems_ref().id ).expect("No way");
 
     eprintln!(" exems howmany ? {}", seq_exems.get_vec().len() );
-if false {
 
     find_coincs( &exem_os, &coinc_os, &conf ).expect("could not coincs");
 
-//    calculate_cue_affinities( &coinc_os, &affin_os ).expect("could not affin");
-
+    calculate_cue_affinities( &exem_os, &coinc_os, &affin_os, &conf ).expect("could not affin");
     println!("HI");
-}
+
 }
