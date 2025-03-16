@@ -328,7 +328,7 @@ fn find_coincs(exem_os: &ObjectStore,
 
     let mut coinc_root = coinc_os.fetch_root();
 
-    eprintln!("FETCH ROOT ID {}", coinc_root.id );
+    eprintln!("find_coincs\n\nFETCH ROOT ID {}", coinc_root.id );
 
     // coincs are stored in a data structure like so:
     //   [ { cue_idx => count, ... }, { cue_idx => count, .. }, ... ]
@@ -594,11 +594,13 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
 {
     let mut affin_root = affin_os.fetch_root();
 
+    eprintln!("calculate_cue_affinities");
+
     if let Some(ObjTypeOption::Bool(_)) = affin_root.get("has_affinities") {
         match affin_root.get("affinities").unwrap() {
             ObjTypeOption::Ref(affin_ref) => {
                 let affins = affin_os.fetch::<RefVec>( affin_ref.id )?;
-                eprintln!("Found {} affins at id {}", affins.get_vec().len(), affin_ref.id );
+                eprintln!("loaded {} affins at id {}", affins.get_vec().len(), affin_ref.id );
                 return Ok(affins);
             },
             _ => {
@@ -660,6 +662,8 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
     
     // do the affinity calculations here
     for local_a_idx in 0 .. end_cue_idx {
+        let a_cue = cues.get( local_a_idx ).expect("ASTRING").clone();
+        eprintln!("finding affinities for {}", a_cue);
         let a_coincs_ref = coincs.get_vec().get( local_a_idx ).unwrap();
         let a_coincs = coinc_os.fetch::<U32HashMap>(a_coincs_ref.id)?;
         if a_coincs.get_hash().len() > 0 {
@@ -688,7 +692,6 @@ fn calculate_cue_affinities(exem_os: &ObjectStore,
 
                 if scores.len() > 0 {
 
-                    let a_cue = cues_clone.get( local_a_idx ).expect("ASTRING");
                     let mut keys: Vec<_> = scores.keys().collect();
                     keys.sort_by_key(|k| cues_clone.get(**k as usize) );
                     let csv = keys
